@@ -601,6 +601,20 @@ export default function Admin({ session, onBack }) {
     );
   });
 
+  const submissionGroups = useMemo(() => {
+    const map = new Map();
+    const order = [];
+    filteredSubmissions.forEach((submission) => {
+      const key = `${submission.user_id}::${JSON.stringify(submission.documents || [])}`;
+      if (!map.has(key)) {
+        map.set(key, []);
+        order.push(key);
+      }
+      map.get(key).push(submission);
+    });
+    return order.map((key) => map.get(key));
+  }, [filteredSubmissions]);
+
   const rewardCounts = useMemo(
     () => ({
       pending: rewardRedemptions.filter((item) => item.status === "pending").length,
@@ -1292,275 +1306,306 @@ export default function Admin({ session, onBack }) {
                   <p className="muted">Aucune demande dans cet onglet.</p>
                 </div>
               ) : (
-                filteredSubmissions.map((submission) => (
-                  <div
-                    key={submission.id}
-                    className="panel"
-                    style={{ marginTop: "20px" }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        gap: "16px",
-                        flexWrap: "wrap",
-                        alignItems: "flex-start",
-                      }}
-                    >
-                      <div>
-                        <h2 style={{ marginBottom: "8px" }}>
-                          {submission.first_name} {submission.last_name}
-                        </h2>
-                        <p className="muted" style={{ marginTop: 0 }}>
-                          {submission.email}
-                        </p>
-                      </div>
+                submissionGroups.map((group) => {
+                  const primary = group[0];
+                  const isGrouped = group.length > 1;
 
-                      <div className="admin-card-status-group">
-                        <span className={getStatusClass(submission.status)}>
-                          {getStatusLabel(submission.status)}
-                        </span>
-                        {submission.client_has_unread_update ? (
-                          <span className="admin-update-chip">
-                            Client a modifié le dossier
+                  return (
+                    <div
+                      key={primary.id}
+                      className="panel"
+                      style={{ marginTop: "20px" }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          gap: "16px",
+                          flexWrap: "wrap",
+                          alignItems: "flex-start",
+                        }}
+                      >
+                        <div>
+                          <h2 style={{ marginBottom: "8px" }}>
+                            {primary.first_name} {primary.last_name}
+                          </h2>
+                          <p className="muted" style={{ marginTop: 0 }}>
+                            {primary.email}
+                          </p>
+                          {isGrouped ? (
+                            <p className="muted" style={{ marginTop: "6px" }}>
+                              {group.length} produits déclarés sur le même
+                              justificatif
+                            </p>
+                          ) : null}
+                        </div>
+
+                        <div className="admin-card-status-group">
+                          <span className={getStatusClass(primary.status)}>
+                            {getStatusLabel(primary.status)}
                           </span>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns:
-                          "repeat(auto-fit, minmax(220px, 1fr))",
-                        gap: "12px",
-                        marginTop: "20px",
-                      }}
-                    >
-                      <div className="stat-box">
-                        <span>Produit</span>
-                        <strong style={{ fontSize: "20px" }}>
-                          {submission.fuel || "—"}
-                        </strong>
+                          {group.some((s) => s.client_has_unread_update) ? (
+                            <span className="admin-update-chip">
+                              Client a modifié le dossier
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
 
-                      <div className="stat-box">
-                        <span>Quantité</span>
-                        <strong style={{ fontSize: "20px" }}>
-                          {submission.quantity || 0}
-                        </strong>
-                      </div>
-
-                      <div className="stat-box">
-                        <span>Points estimés</span>
-                        <strong style={{ fontSize: "20px" }}>
-                          {submission.estimated_points || 0}
-                        </strong>
-                      </div>
-
-                      <div className="stat-box">
-                        <span>Points attribués</span>
-                        <strong style={{ fontSize: "20px" }}>
-                          {submission.points_awarded || 0}
-                        </strong>
-                      </div>
-                    </div>
-
-                    <div style={{ marginTop: "20px" }}>
-                      <p className="muted" style={{ marginBottom: "6px" }}>
-                        <strong>Téléphone :</strong> {submission.phone || "—"}
-                      </p>
-                      <p className="muted" style={{ marginBottom: "6px" }}>
-                        <strong>Adresse :</strong> {submission.address || "—"}
-                      </p>
-                      <p className="muted" style={{ marginBottom: "6px" }}>
-                        <strong>Date :</strong>{" "}
-                        {formatDateTime(submission.created_at)}
-                      </p>
-                      {submission.client_last_update_at ? (
-                        <p
-                          className="muted admin-update-meta"
-                          style={{ marginBottom: "6px" }}
-                        >
-                          <strong>Dernière modification client :</strong>{" "}
-                          {formatDateTime(submission.client_last_update_at)}
-                        </p>
-                      ) : null}
-                      {submission.comments ? (
+                      <div style={{ marginTop: "20px" }}>
                         <p className="muted" style={{ marginBottom: "6px" }}>
-                          <strong>Commentaire client :</strong>{" "}
-                          {submission.comments}
+                          <strong>Téléphone :</strong> {primary.phone || "—"}
                         </p>
-                      ) : null}
-                    </div>
-
-                    <div style={{ marginTop: "20px" }}>
-                      <p className="muted" style={{ marginBottom: "10px" }}>
-                        <strong>Pièces jointes client :</strong>
-                      </p>
-                      {renderDocuments(
-                        submission.documents,
-                        "Aucune pièce jointe transmise",
-                      )}
-                    </div>
-
-                    <div className="form-block" style={{ marginTop: "20px" }}>
-                      <label>Produit à valider</label>
-                      <select
-                        value={fuelOverrides[submission.id] ?? submission.fuel ?? ""}
-                        onChange={(e) => {
-                          const newFuel = e.target.value;
-                          const matchedFuel = fuels.find(
-                            (f) => f.name === newFuel,
-                          );
-                          setFuelOverrides((prev) => ({
-                            ...prev,
-                            [submission.id]: newFuel,
-                          }));
-                          if (matchedFuel) {
-                            const currentQty =
-                              quantityOverrides[submission.id] !== undefined &&
-                              quantityOverrides[submission.id] !== ""
-                                ? Number(quantityOverrides[submission.id])
-                                : submission.quantity || 1;
-                            setPointsOverrides((prev) => ({
-                              ...prev,
-                              [submission.id]: matchedFuel.points * currentQty,
-                            }));
-                          }
-                        }}
-                      >
-                        {!fuels.some((f) => f.name === submission.fuel) &&
-                        !fuelOverrides[submission.id] ? (
-                          <option value={submission.fuel}>
-                            {submission.fuel || "—"} (déclaré par le client)
-                          </option>
+                        <p className="muted" style={{ marginBottom: "6px" }}>
+                          <strong>Adresse :</strong> {primary.address || "—"}
+                        </p>
+                        <p className="muted" style={{ marginBottom: "6px" }}>
+                          <strong>Date :</strong>{" "}
+                          {formatDateTime(primary.created_at)}
+                        </p>
+                        {primary.client_last_update_at ? (
+                          <p
+                            className="muted admin-update-meta"
+                            style={{ marginBottom: "6px" }}
+                          >
+                            <strong>Dernière modification client :</strong>{" "}
+                            {formatDateTime(primary.client_last_update_at)}
+                          </p>
                         ) : null}
-                        {fuels.map((f) => (
-                          <option key={f.name} value={f.name}>
-                            {f.name} — {f.points} point{f.points > 1 ? "s" : ""}
-                          </option>
-                        ))}
-                      </select>
-                      <p className="muted" style={{ marginTop: "6px" }}>
-                        Si la facture jointe correspond à un autre produit de
-                        l'offre que celui déclaré, changez-le ici : les points
-                        ci-dessous sont recalculés automatiquement.
-                      </p>
-                    </div>
+                        {primary.comments ? (
+                          <p className="muted" style={{ marginBottom: "6px" }}>
+                            <strong>Commentaire client :</strong>{" "}
+                            {primary.comments}
+                          </p>
+                        ) : null}
+                      </div>
 
-                    <div className="form-block" style={{ marginTop: "20px" }}>
-                      <label>Quantité à valider</label>
-                      <input
-                        type="number"
-                        min="1"
-                        value={
-                          quantityOverrides[submission.id] ??
-                          submission.quantity ??
-                          1
-                        }
-                        onChange={(e) => {
-                          const newQuantity = e.target.value;
-                          setQuantityOverrides((prev) => ({
-                            ...prev,
-                            [submission.id]: newQuantity,
-                          }));
-                          const currentFuelName =
-                            fuelOverrides[submission.id] ?? submission.fuel;
-                          const matchedFuel = fuels.find(
-                            (f) => f.name === currentFuelName,
-                          );
-                          const parsedQuantity = Number(newQuantity);
-                          if (matchedFuel && Number.isInteger(parsedQuantity) && parsedQuantity > 0) {
-                            setPointsOverrides((prev) => ({
-                              ...prev,
-                              [submission.id]: matchedFuel.points * parsedQuantity,
-                            }));
+                      <div style={{ marginTop: "20px" }}>
+                        <p className="muted" style={{ marginBottom: "10px" }}>
+                          <strong>Pièces jointes client :</strong>
+                        </p>
+                        {renderDocuments(
+                          primary.documents,
+                          "Aucune pièce jointe transmise",
+                        )}
+                      </div>
+
+                      {group.map((submission, index) => (
+                        <div
+                          key={submission.id}
+                          style={
+                            isGrouped
+                              ? {
+                                  marginTop: "24px",
+                                  paddingTop: "20px",
+                                  borderTop: "1px solid var(--qlima-border)",
+                                }
+                              : undefined
                           }
-                        }}
-                      />
-                      <p className="muted" style={{ marginTop: "6px" }}>
-                        Si la facture jointe indique une quantité différente de
-                        celle déclarée, corrigez-la ici : les points ci-dessous
-                        sont recalculés automatiquement.
-                      </p>
+                        >
+                          {isGrouped ? (
+                            <h3 style={{ margin: "0 0 12px" }}>
+                              Produit {index + 1}
+                            </h3>
+                          ) : null}
+
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns:
+                                "repeat(auto-fit, minmax(220px, 1fr))",
+                              gap: "12px",
+                            }}
+                          >
+                            <div className="stat-box">
+                              <span>Produit</span>
+                              <strong style={{ fontSize: "20px" }}>
+                                {submission.fuel || "—"}
+                              </strong>
+                            </div>
+
+                            <div className="stat-box">
+                              <span>Quantité</span>
+                              <strong style={{ fontSize: "20px" }}>
+                                {submission.quantity || 0}
+                              </strong>
+                            </div>
+
+                            <div className="stat-box">
+                              <span>Points estimés</span>
+                              <strong style={{ fontSize: "20px" }}>
+                                {submission.estimated_points || 0}
+                              </strong>
+                            </div>
+
+                            <div className="stat-box">
+                              <span>Points attribués</span>
+                              <strong style={{ fontSize: "20px" }}>
+                                {submission.points_awarded || 0}
+                              </strong>
+                            </div>
+                          </div>
+
+                          <div className="form-block" style={{ marginTop: "20px" }}>
+                            <label>Produit à valider</label>
+                            <select
+                              value={fuelOverrides[submission.id] ?? submission.fuel ?? ""}
+                              onChange={(e) => {
+                                const newFuel = e.target.value;
+                                const matchedFuel = fuels.find(
+                                  (f) => f.name === newFuel,
+                                );
+                                setFuelOverrides((prev) => ({
+                                  ...prev,
+                                  [submission.id]: newFuel,
+                                }));
+                                if (matchedFuel) {
+                                  const currentQty =
+                                    quantityOverrides[submission.id] !== undefined &&
+                                    quantityOverrides[submission.id] !== ""
+                                      ? Number(quantityOverrides[submission.id])
+                                      : submission.quantity || 1;
+                                  setPointsOverrides((prev) => ({
+                                    ...prev,
+                                    [submission.id]: matchedFuel.points * currentQty,
+                                  }));
+                                }
+                              }}
+                            >
+                              {!fuels.some((f) => f.name === submission.fuel) &&
+                              !fuelOverrides[submission.id] ? (
+                                <option value={submission.fuel}>
+                                  {submission.fuel || "—"} (déclaré par le client)
+                                </option>
+                              ) : null}
+                              {fuels.map((f) => (
+                                <option key={f.name} value={f.name}>
+                                  {f.name} — {f.points} point{f.points > 1 ? "s" : ""}
+                                </option>
+                              ))}
+                            </select>
+                            <p className="muted" style={{ marginTop: "6px" }}>
+                              Si la facture jointe correspond à un autre produit de
+                              l'offre que celui déclaré, changez-le ici : les points
+                              ci-dessous sont recalculés automatiquement.
+                            </p>
+                          </div>
+
+                          <div className="form-block" style={{ marginTop: "20px" }}>
+                            <label>Quantité à valider</label>
+                            <input
+                              type="number"
+                              min="1"
+                              value={
+                                quantityOverrides[submission.id] ??
+                                submission.quantity ??
+                                1
+                              }
+                              onChange={(e) => {
+                                const newQuantity = e.target.value;
+                                setQuantityOverrides((prev) => ({
+                                  ...prev,
+                                  [submission.id]: newQuantity,
+                                }));
+                                const currentFuelName =
+                                  fuelOverrides[submission.id] ?? submission.fuel;
+                                const matchedFuel = fuels.find(
+                                  (f) => f.name === currentFuelName,
+                                );
+                                const parsedQuantity = Number(newQuantity);
+                                if (matchedFuel && Number.isInteger(parsedQuantity) && parsedQuantity > 0) {
+                                  setPointsOverrides((prev) => ({
+                                    ...prev,
+                                    [submission.id]: matchedFuel.points * parsedQuantity,
+                                  }));
+                                }
+                              }}
+                            />
+                            <p className="muted" style={{ marginTop: "6px" }}>
+                              Si la facture jointe indique une quantité différente de
+                              celle déclarée, corrigez-la ici : les points ci-dessous
+                              sont recalculés automatiquement.
+                            </p>
+                          </div>
+
+                          <div className="form-block" style={{ marginTop: "20px" }}>
+                            <label>Points à attribuer lors de la validation</label>
+                            <input
+                              type="number"
+                              value={
+                                pointsOverrides[submission.id] ??
+                                submission.estimated_points ??
+                                0
+                              }
+                              onChange={(e) =>
+                                setPointsOverrides((prev) => ({
+                                  ...prev,
+                                  [submission.id]: e.target.value,
+                                }))
+                              }
+                            />
+                            <p className="muted" style={{ marginTop: "6px" }}>
+                              Valeur pré-remplie avec les points estimés selon le
+                              produit déclaré par le client. Modifiez-la si la
+                              facture jointe correspond à un autre produit.
+                            </p>
+                          </div>
+
+                          <div className="form-block" style={{ marginTop: "20px" }}>
+                            <label>Message au client</label>
+                            <textarea
+                              rows="4"
+                              placeholder="Ajouter un message visible par le client"
+                              value={
+                                adminMessages[submission.id] ??
+                                submission.admin_message ??
+                                ""
+                              }
+                              onChange={(e) =>
+                                setAdminMessages((prev) => ({
+                                  ...prev,
+                                  [submission.id]: e.target.value,
+                                }))
+                              }
+                            />
+                          </div>
+
+                          <div
+                            className="auth-buttons"
+                            style={{ flexWrap: "wrap", marginTop: "20px" }}
+                          >
+                            <button
+                              className="btn btn-primary"
+                              onClick={() =>
+                                updateSubmissionStatus(submission, "validated")
+                              }
+                            >
+                              Validation rapide
+                            </button>
+
+                            <button
+                              className="btn btn-secondary"
+                              onClick={() =>
+                                updateSubmissionStatus(submission, "needs_info")
+                              }
+                            >
+                              Demander un complément
+                            </button>
+
+                            <button
+                              className="btn btn-secondary"
+                              onClick={() =>
+                                updateSubmissionStatus(submission, "rejected")
+                              }
+                            >
+                              Refuser
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                     </div>
-
-                    <div className="form-block" style={{ marginTop: "20px" }}>
-                      <label>Points à attribuer lors de la validation</label>
-                      <input
-                        type="number"
-                        value={
-                          pointsOverrides[submission.id] ??
-                          submission.estimated_points ??
-                          0
-                        }
-                        onChange={(e) =>
-                          setPointsOverrides((prev) => ({
-                            ...prev,
-                            [submission.id]: e.target.value,
-                          }))
-                        }
-                      />
-                      <p className="muted" style={{ marginTop: "6px" }}>
-                        Valeur pré-remplie avec les points estimés selon le
-                        produit déclaré par le client. Modifiez-la si la
-                        facture jointe correspond à un autre produit.
-                      </p>
-                    </div>
-
-                    <div className="form-block" style={{ marginTop: "20px" }}>
-                      <label>Message au client</label>
-                      <textarea
-                        rows="4"
-                        placeholder="Ajouter un message visible par le client"
-                        value={
-                          adminMessages[submission.id] ??
-                          submission.admin_message ??
-                          ""
-                        }
-                        onChange={(e) =>
-                          setAdminMessages((prev) => ({
-                            ...prev,
-                            [submission.id]: e.target.value,
-                          }))
-                        }
-                      />
-                    </div>
-
-                    <div
-                      className="auth-buttons"
-                      style={{ flexWrap: "wrap", marginTop: "20px" }}
-                    >
-                      <button
-                        className="btn btn-primary"
-                        onClick={() =>
-                          updateSubmissionStatus(submission, "validated")
-                        }
-                      >
-                        Validation rapide
-                      </button>
-
-                      <button
-                        className="btn btn-secondary"
-                        onClick={() =>
-                          updateSubmissionStatus(submission, "needs_info")
-                        }
-                      >
-                        Demander un complément
-                      </button>
-
-                      <button
-                        className="btn btn-secondary"
-                        onClick={() =>
-                          updateSubmissionStatus(submission, "rejected")
-                        }
-                      >
-                        Refuser
-                      </button>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </>
           ) : sectionTab === "rewards" ? (
