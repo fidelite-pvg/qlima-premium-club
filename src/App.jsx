@@ -282,11 +282,10 @@ export default function App() {
     city: "",
   });
 
-  const [purchaseForm, setPurchaseForm] = useState({
-    fuel: "Kristal Shine 20 L",
-    qty: 1,
-    comments: "",
-  });
+  const [purchaseItems, setPurchaseItems] = useState([
+    { fuel: "Kristal Shine 20 L", qty: 1 },
+  ]);
+  const [purchaseComments, setPurchaseComments] = useState("");
 
   const isAdmin = session?.user?.email === "fidelite@pvg.eu";
 
@@ -357,12 +356,19 @@ export default function App() {
     }
   }, [submissions, selectedSubmission]);
 
+  const purchaseItemsWithPoints = useMemo(() => {
+    return purchaseItems.map((item) => {
+      const selectedFuel = fuels.find((fuel) => fuel.name === item.fuel);
+      const points = selectedFuel
+        ? selectedFuel.points * Number(item.qty || 0)
+        : 0;
+      return { ...item, points };
+    });
+  }, [purchaseItems]);
+
   const estimatedPoints = useMemo(() => {
-    const selectedFuel = fuels.find((fuel) => fuel.name === purchaseForm.fuel);
-    return selectedFuel
-      ? selectedFuel.points * Number(purchaseForm.qty || 0)
-      : 0;
-  }, [purchaseForm]);
+    return purchaseItemsWithPoints.reduce((sum, item) => sum + item.points, 0);
+  }, [purchaseItemsWithPoints]);
 
   const spentPoints = useMemo(() => {
     return rewardRedemptions
@@ -474,8 +480,21 @@ export default function App() {
     setAuthForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handlePurchaseChange = (field, value) => {
-    setPurchaseForm((prev) => ({ ...prev, [field]: value }));
+  const handlePurchaseItemChange = (index, field, value) => {
+    setPurchaseItems((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, [field]: value } : item)),
+    );
+  };
+
+  const addPurchaseItem = () => {
+    setPurchaseItems((prev) => [
+      ...prev,
+      { fuel: "Kristal Shine 20 L", qty: 1 },
+    ]);
+  };
+
+  const removePurchaseItem = (index) => {
+    setPurchaseItems((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleFiles = async (e) => {
@@ -1140,10 +1159,17 @@ export default function App() {
       return;
     }
 
+    if (purchaseItemsWithPoints.some((item) => !Number(item.qty) || Number(item.qty) <= 0)) {
+      setMessage(
+        "Indiquez une quantité valide pour chaque produit avant d’envoyer votre demande.",
+      );
+      return;
+    }
+
     try {
       const uploaded = await uploadFiles(uploadedFiles, "submissions");
 
-      const submissionPayload = {
+      const sharedFields = {
         user_id: session.user.id,
         first_name:
           session.user.user_metadata?.first_name || authForm.firstName || "",
@@ -1162,36 +1188,48 @@ export default function App() {
             .join(", ") ||
           formattedAddress ||
           "",
-        fuel: purchaseForm.fuel,
-        quantity: Number(purchaseForm.qty),
-        comments: purchaseForm.comments,
-        estimated_points: estimatedPoints,
+        comments: purchaseComments,
         points_awarded: 0,
         status: "pending",
         documents: uploaded,
       };
 
-      const { data: insertedSubmission, error } = await supabase
-        .from("loyalty_submissions")
-        .insert(submissionPayload)
-        .select()
-        .single();
+      let notifyFailed = false;
 
-      if (error) throw error;
+      for (const item of purchaseItemsWithPoints) {
+        const submissionPayload = {
+          ...sharedFields,
+          fuel: item.fuel,
+          quantity: Number(item.qty),
+          estimated_points: item.points,
+        };
 
-      const { error: notifyError } = await supabase.functions.invoke(
-        "notify-new-submission",
-        {
-          body: {
-            submission: insertedSubmission,
+        const { data: insertedSubmission, error } = await supabase
+          .from("loyalty_submissions")
+          .insert(submissionPayload)
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        const { error: notifyError } = await supabase.functions.invoke(
+          "notify-new-submission",
+          {
+            body: {
+              submission: insertedSubmission,
+            },
           },
-        },
-      );
+        );
 
-      if (notifyError) {
-        console.error("Erreur envoi email de demande :", notifyError.message);
+        if (notifyError) {
+          notifyFailed = true;
+          console.error("Erreur envoi email de demande :", notifyError.message);
+        }
+      }
+
+      if (notifyFailed) {
         setMessage(
-          `Votre demande a bien été envoyée, mais l’e-mail de confirmation n’a pas pu être envoyé immédiatement : ${notifyError.message}`,
+          "Votre demande a bien été envoyée, mais l’e-mail de confirmation n’a pas pu être envoyé immédiatement.",
         );
       } else {
         setMessage(
@@ -1201,14 +1239,13 @@ export default function App() {
 
       openConfirmationPopup(
         "Demande envoyée",
-        "Votre demande de points a bien été envoyée. Elle sera traitée prochainement par notre équipe.",
+        purchaseItemsWithPoints.length > 1
+          ? "Votre demande de points a bien été envoyée pour chaque produit déclaré. Elle sera traitée prochainement par notre équipe."
+          : "Votre demande de points a bien été envoyée. Elle sera traitée prochainement par notre équipe.",
       );
 
-      setPurchaseForm({
-        fuel: "Kristal Shine 20 L",
-        qty: 1,
-        comments: "",
-      });
+      setPurchaseItems([{ fuel: "Kristal Shine 20 L", qty: 1 }]);
+      setPurchaseComments("");
       setUploadedFiles([]);
       fetchSubmissions();
     } catch (error) {
@@ -1847,35 +1884,67 @@ export default function App() {
             </p>
 
             <form onSubmit={handleSubmitPurchase}>
-              <div className="form-row">
-                <div className="form-block">
-                  <label>Produit acheté</label>
-                  <select
-                    value={purchaseForm.fuel}
-                    onChange={(e) =>
-                      handlePurchaseChange("fuel", e.target.value)
-                    }
-                  >
-                    {fuels.map((fuel) => (
-                      <option key={fuel.name} value={fuel.name}>
-                        {fuel.name} — {fuel.points} point
-                        {fuel.points > 1 ? "s" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              {purchaseItemsWithPoints.map((item, index) => (
+                <div
+                  className="form-row"
+                  key={index}
+                  style={{ alignItems: "flex-end" }}
+                >
+                  <div className="form-block">
+                    <label>
+                      {purchaseItemsWithPoints.length > 1
+                        ? `Produit acheté n°${index + 1}`
+                        : "Produit acheté"}
+                    </label>
+                    <select
+                      value={item.fuel}
+                      onChange={(e) =>
+                        handlePurchaseItemChange(index, "fuel", e.target.value)
+                      }
+                    >
+                      {fuels.map((fuel) => (
+                        <option key={fuel.name} value={fuel.name}>
+                          {fuel.name} — {fuel.points} point
+                          {fuel.points > 1 ? "s" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                <div className="form-block">
-                  <label>Quantité</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={purchaseForm.qty}
-                    onChange={(e) =>
-                      handlePurchaseChange("qty", e.target.value)
-                    }
-                  />
+                  <div className="form-block">
+                    <label>Quantité</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={item.qty}
+                      onChange={(e) =>
+                        handlePurchaseItemChange(index, "qty", e.target.value)
+                      }
+                    />
+                  </div>
+
+                  {purchaseItemsWithPoints.length > 1 && (
+                    <div className="form-block" style={{ flex: "0 0 auto" }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => removePurchaseItem(index)}
+                      >
+                        Retirer
+                      </button>
+                    </div>
+                  )}
                 </div>
+              ))}
+
+              <div className="form-block">
+                <button
+                  type="button"
+                  className="btn-linkish"
+                  onClick={addPurchaseItem}
+                >
+                  + Ajouter un autre produit de la même facture
+                </button>
               </div>
 
               <div className="form-block">
@@ -1902,15 +1971,15 @@ export default function App() {
                 <textarea
                   rows="4"
                   placeholder="Informations utiles pour l’équipe de vérification"
-                  value={purchaseForm.comments}
-                  onChange={(e) =>
-                    handlePurchaseChange("comments", e.target.value)
-                  }
+                  value={purchaseComments}
+                  onChange={(e) => setPurchaseComments(e.target.value)}
                 ></textarea>
               </div>
 
               <div className="notice-box">
-                Cette demande pourrait rapporter{" "}
+                {purchaseItemsWithPoints.length > 1
+                  ? "Ces demandes pourraient rapporter au total"
+                  : "Cette demande pourrait rapporter"}{" "}
                 <strong>
                   {estimatedPoints} point{estimatedPoints > 1 ? "s" : ""}
                 </strong>{" "}
