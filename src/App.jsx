@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import "./App.css";
 import { supabase } from "./lib/supabase";
 import { translateAuthError } from "./lib/authErrors";
+import { fuels } from "./lib/fuels";
 import Admin from "./Admin";
 
 const STORAGE_BUCKET = "loyalty-documents";
@@ -121,15 +122,6 @@ const normalizeDocuments = (rawValue) => {
     })
     .filter(Boolean);
 };
-
-const fuels = [
-  { name: "Kristal Shine 20 L", points: 4 },
-  { name: "Bright 20 L", points: 3 },
-  { name: "Spark 20 L", points: 2 },
-  { name: "Kristal Shine 10 L", points: 2 },
-  { name: "Bright 10 L", points: 1 },
-  { name: "Pure 20 L", points: 1 },
-];
 
 const LIFETIME_WARRANTY_ELIGIBLE_FUELS = [
   "Kristal Shine",

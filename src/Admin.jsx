@@ -1,6 +1,7 @@
 ﻿import { useEffect, useMemo, useState } from "react";
 import { supabase } from "./lib/supabase";
 import { translateAuthError } from "./lib/authErrors";
+import { fuels } from "./lib/fuels";
 
 const STORAGE_BUCKET = "loyalty-documents";
 
@@ -123,6 +124,8 @@ export default function Admin({ session, onBack }) {
   const [message, setMessage] = useState("");
   const [adminMessages, setAdminMessages] = useState({});
   const [pointsOverrides, setPointsOverrides] = useState({});
+  const [fuelOverrides, setFuelOverrides] = useState({});
+  const [quantityOverrides, setQuantityOverrides] = useState({});
   const [rewardAdminMessages, setRewardAdminMessages] = useState({});
   const [activeTab, setActiveTab] = useState("pending");
   const [rewardTab, setRewardTab] = useState("pending");
@@ -367,6 +370,13 @@ export default function Admin({ session, onBack }) {
         ? Number(overridePoints)
         : submission.estimated_points;
 
+    const fuelToSave = fuelOverrides[submission.id] ?? submission.fuel;
+    const overrideQuantity = quantityOverrides[submission.id];
+    const quantityToSave =
+      overrideQuantity !== undefined && overrideQuantity !== ""
+        ? Number(overrideQuantity)
+        : submission.quantity;
+
     if (
       status === "validated" &&
       (!Number.isInteger(pointsToAward) || pointsToAward < 0)
@@ -377,8 +387,20 @@ export default function Admin({ session, onBack }) {
       return;
     }
 
+    if (
+      status === "validated" &&
+      (!Number.isInteger(quantityToSave) || quantityToSave <= 0)
+    ) {
+      setMessage(
+        "Indiquez une quantité entière et positive avant de valider.",
+      );
+      return;
+    }
+
     const payload = {
       status,
+      fuel: fuelToSave,
+      quantity: quantityToSave,
       admin_message: adminMessage,
       reviewed_at: new Date().toISOString(),
       reviewed_by: session.user.email,
@@ -1380,6 +1402,88 @@ export default function Admin({ session, onBack }) {
                         submission.documents,
                         "Aucune pièce jointe transmise",
                       )}
+                    </div>
+
+                    <div className="form-block" style={{ marginTop: "20px" }}>
+                      <label>Produit à valider</label>
+                      <select
+                        value={fuelOverrides[submission.id] ?? submission.fuel ?? ""}
+                        onChange={(e) => {
+                          const newFuel = e.target.value;
+                          const matchedFuel = fuels.find(
+                            (f) => f.name === newFuel,
+                          );
+                          setFuelOverrides((prev) => ({
+                            ...prev,
+                            [submission.id]: newFuel,
+                          }));
+                          if (matchedFuel) {
+                            const currentQty =
+                              quantityOverrides[submission.id] !== undefined &&
+                              quantityOverrides[submission.id] !== ""
+                                ? Number(quantityOverrides[submission.id])
+                                : submission.quantity || 1;
+                            setPointsOverrides((prev) => ({
+                              ...prev,
+                              [submission.id]: matchedFuel.points * currentQty,
+                            }));
+                          }
+                        }}
+                      >
+                        {!fuels.some((f) => f.name === submission.fuel) &&
+                        !fuelOverrides[submission.id] ? (
+                          <option value={submission.fuel}>
+                            {submission.fuel || "—"} (déclaré par le client)
+                          </option>
+                        ) : null}
+                        {fuels.map((f) => (
+                          <option key={f.name} value={f.name}>
+                            {f.name} — {f.points} point{f.points > 1 ? "s" : ""}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="muted" style={{ marginTop: "6px" }}>
+                        Si la facture jointe correspond à un autre produit de
+                        l'offre que celui déclaré, changez-le ici : les points
+                        ci-dessous sont recalculés automatiquement.
+                      </p>
+                    </div>
+
+                    <div className="form-block" style={{ marginTop: "20px" }}>
+                      <label>Quantité à valider</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={
+                          quantityOverrides[submission.id] ??
+                          submission.quantity ??
+                          1
+                        }
+                        onChange={(e) => {
+                          const newQuantity = e.target.value;
+                          setQuantityOverrides((prev) => ({
+                            ...prev,
+                            [submission.id]: newQuantity,
+                          }));
+                          const currentFuelName =
+                            fuelOverrides[submission.id] ?? submission.fuel;
+                          const matchedFuel = fuels.find(
+                            (f) => f.name === currentFuelName,
+                          );
+                          const parsedQuantity = Number(newQuantity);
+                          if (matchedFuel && Number.isInteger(parsedQuantity) && parsedQuantity > 0) {
+                            setPointsOverrides((prev) => ({
+                              ...prev,
+                              [submission.id]: matchedFuel.points * parsedQuantity,
+                            }));
+                          }
+                        }}
+                      />
+                      <p className="muted" style={{ marginTop: "6px" }}>
+                        Si la facture jointe indique une quantité différente de
+                        celle déclarée, corrigez-la ici : les points ci-dessous
+                        sont recalculés automatiquement.
+                      </p>
                     </div>
 
                     <div className="form-block" style={{ marginTop: "20px" }}>
